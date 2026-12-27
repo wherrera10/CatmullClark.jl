@@ -47,7 +47,7 @@ end
 
 function edgesforpoint(p, faces)
     f = filter(x -> p in x, faces)
-    return filter(e -> p == e.p1 || p == e.p2, mapreduce(edgesforface, vcat, f))
+    return unique(filter(e -> p == e.p1 || p == e.p2, mapreduce(edgesforface, vcat, f)))
 end
 
 function adjacentpoints(point, face)
@@ -70,6 +70,7 @@ adjacentedges(point, face) = [Edge(point, x) for x in adjacentpoints(point, face
 
 Perform a single step of Catmull-Clark subdivision of a surface.
 The faces argument is a `Vector{Face}` of all the faces of the 3D object's surface.
+Faces sharing an edge use the same edge point; shared edges count once when updating a vertex.
 Returns: a `Vector` of the new faces.
 """
 function catmullclarkstep(faces)
