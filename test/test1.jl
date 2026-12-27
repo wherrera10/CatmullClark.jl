@@ -38,19 +38,35 @@
     @test dfaces[1][1] == Point3f(-1.0, -0.5, -1.0)
 
     ## test cube
+    corner = Point3f(1, 1, 1)
+    corner_edges = CatmullClark.edgesforpoint(corner, faces)
+    @test length(corner_edges) == 3
+    @test length(unique(corner_edges)) == 3
+    @test length(CatmullClark.edgesforface(faces[1])) == 4
+    @test CatmullClark.Edge(faces[1][end], faces[1][1]) in CatmullClark.edgesforface(faces[1])
+    @test length(CatmullClark.edgesforpoint(Point3f(-1, -1, -1), faces[2:end])) == 3
+
+    first_step = catmullclarkstep(faces)
+    @test length(first_step) == 24
+    @test count(face -> Point3f(5 / 9, 5 / 9, 5 / 9) in face, first_step) == 3
+    @test count(face -> Point3f(3 / 4, 3 / 4, 0) in face, first_step) == 4
+
     newfaces_cube = catmullclark(faces, 2)
 
-    @test newfaces_cube[1][2][1] ≈ -0.71744794
+    @test length(newfaces_cube) == 96
+    @test newfaces_cube[1][2][1] ≈ -0.6432292
     @test newfaces_cube[1][2][3] ≈ 0.0
 
     ## test torus
     newfaces_torus = catmullclark(dfaces, 1)
+    @test length(newfaces_torus) == 64
     @test newfaces_torus[2][3][1] == -1.125
     @test newfaces_torus[2][3][3] == 0.0
 
     ## test cube with hole
     newfaces_hole = catmullclark(faces[2:end], 2)
-    @test newfaces_hole[1][2][1] == 0.9375
-    @test newfaces_hole[1][2][2] ≈ -0.46875003
+    @test length(newfaces_hole) == 80
+    @test newfaces_hole[1][2][1] ≈ 0.86033946
+    @test newfaces_hole[1][2][2] ≈ -0.41358027
     @test newfaces_hole[1][2][3] == 0.0
 end
