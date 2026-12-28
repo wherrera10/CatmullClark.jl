@@ -1,4 +1,4 @@
-using Makie, GeometryBasics, CatmullClark, GLMakie
+using Makie, GeometryBasics, CatmullClark, GLMakie, KernelAbstractions
 
 # --- Data Definitions ---
 
