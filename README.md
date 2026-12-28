@@ -1,5 +1,6 @@
 # CatmullClark.jl
 
+[![Documentation Status](https://img.shields.io/badge/docs-latest-blue.svg)](https://wherrera10.github.io/CatmullClark.jl/)
 [![Build Status](https://github.com/wherrera10/CatmullClark.jl/workflows/CI/badge.svg)](https://github.com/wherrera10/CatmullClark.jl/actions)
 
 ![Subdivided donut mesh](docs/src/donut.png)
