@@ -20,7 +20,7 @@ function donutfaces()
     return [map(x -> Point3f(points[x + 1]...), face) for face in faces]
 end
 
-@testset "subdivision" begin
+@testset "subdivision                     " begin
     inputpoints = [
         [-1.0, -1.0, -1.0],
         [-1.0, -1.0, 1.0],
@@ -100,7 +100,7 @@ end
     @test catmullclark(faces, 0) === faces
 end
 
-@testset "threaded subdivision" begin
+@testset "threaded subdivision            " begin
     grid = [[Point3f(x, y, 0), Point3f(x + 1, y, 0),
              Point3f(x + 1, y + 1, 0), Point3f(x, y + 1, 0)]
             for y in 0:31 for x in 0:31]
@@ -144,7 +144,7 @@ end
     @test count(quad -> Point3f(0, -0.5, 1.5) in quad, isolated) == 4
 end
 
-@testset "mesh validation" begin
+@testset "mesh validation                 " begin
     a, b, c, d, e = [Point3f(p...) for p in
         ((0, 0, 0), (1, 0, 0), (0, 1, 0), (0, 0, 1), (1, 1, 1))]
     face = [a, b, c]
@@ -166,7 +166,7 @@ end
     @test_throws r"edge.*more than two faces" CatmullClark.Mesh(FailingBackend(), nonmanifold)
 end
 
-@testset "backend fallback" begin
+@testset "backend fallback                " begin
     a, b, c = Point3f(0, 0, 0), Point3f(1, 0, 0), Point3f(0, 1, 0)
     faces = [[a, b, c]]
     mesh = CatmullClark.Mesh(CPU(), faces)
@@ -204,7 +204,7 @@ end
     end
 end
 
-@testset "display callback scene" begin
+@testset "display callback scene            " begin
     previous = getscene()
     previous_config = CatmullClark.iterconfig[]
     try
