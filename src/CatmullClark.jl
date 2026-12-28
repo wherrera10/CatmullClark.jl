@@ -9,8 +9,9 @@ using Statistics
 using GeometryBasics
 using GLMakie
 using Base.Threads
-using ThreadSafeDicts
 
+# Threshold for using parallel threading in the parallelforeach function.
+const PARALLEL_THRESHOLD = 1024
 
 # Point3f is the modern type for a 3-tuple of 32-bit floats.
 # A Face is defined by the points that are its vertices.
@@ -23,33 +24,49 @@ struct Edge
     Edge(a, b) = new(min(a, b), max(a, b))
 end
 
+""" Compute the midpoint of an edge. """
 edgemidpoint(edge) = (edge.p1 + edge.p2) / 2.0f0
+
+""" Get all faces that contain a given point. """
 facesforpoint(p, faces) = [f for f in faces if p in f]
+
+""" Get all faces that contain both points of a given edge. """
 facesforedge(e, faces) = [f for f in faces if (e.p1 in f) && (e.p2 in f)]
+
+""" Check if an edge is next to a hole (i.e., it belongs to fewer than 2 faces). """
 nexttohole(edge, faces) = length(facesforedge(edge, faces)) < 2
 
+""" Compute the new edge point for a given edge based on adjacent faces. """
 function newedgepoint(edge, faces)
-    f = facesforedge(edge, faces)
-    p1, p2, len = edge.p1, edge.p2, length(f)
+    adjacent = facesforedge(edge, faces)
+    return edgepoint(edge, map(mean, adjacent), eachindex(adjacent))
+end
+
+""" Compute the edge point given the edge, face points, and their indices. """
+function edgepoint(edge, facepoints, indices)
+    p1, p2, len = edge.p1, edge.p2, length(indices)
     if len == 2
-        return (p1 + p2 + mean(f[1]) + mean(f[2])) / 4.0f0
+        return (p1 + p2 + facepoints[indices[1]] + facepoints[indices[2]]) / 4.0f0
     elseif len == 1
-        return (p1 + p2 + mean(f[1])) / 3.0f0
+        return (p1 + p2 + facepoints[indices[1]]) / 3.0f0
     end
     return (p1 + p2) / 2.0f0
 end
 
+""" Get all edges for a given face. """
 function edgesforface(face)
     len = length(face)
     indices = [1:len; 1]
     return [Edge(face[indices[i]], face[indices[i+1]]) for i in 1:len]
 end
 
+""" Get all edges connected to a given point across all faces. """
 function edgesforpoint(p, faces)
     f = filter(x -> p in x, faces)
     return unique(filter(e -> p == e.p1 || p == e.p2, mapreduce(edgesforface, vcat, f)))
 end
 
+""" Get the points adjacent to a given point in a face. """
 function adjacentpoints(point, face)
     a_idx = findfirst(isequal(point), face)
     if a_idx === nothing
@@ -63,7 +80,19 @@ function adjacentpoints(point, face)
     return sort([face[prev_idx], face[next_idx]])
 end
 
+""" Get the edges adjacent to a given point in a face. """
 adjacentedges(point, face) = [Edge(point, x) for x in adjacentpoints(point, face)]
+
+""" Parallel foreach loop for larger meshes. Uses threading if appropriate. """ 
+function parallelforeach(f, indices)
+    if Threads.nthreads() == 1 || length(indices) < PARALLEL_THRESHOLD
+        foreach(f, indices)
+    else
+        Threads.@threads for i in indices
+            f(i)
+        end
+    end
+end
 
 """
     catmullclarkstep(faces)
@@ -71,48 +100,85 @@ adjacentedges(point, face) = [Edge(point, x) for x in adjacentpoints(point, face
 Perform a single step of Catmull-Clark subdivision of a surface.
 The faces argument is a `Vector{Face}` of all the faces of the 3D object's surface.
 Faces sharing an edge use the same edge point; shared edges count once when updating a vertex.
+Independent work is threaded for larger meshes when Julia is started with multiple threads.
 Returns: a `Vector` of the new faces.
 """
 function catmullclarkstep(faces)
-    d = Set(reduce(vcat, faces))
-    E = ThreadSafeDict{Tuple{Edge, Face}, Point3f}()
-    facepoints = ThreadSafeDict{Face, Point3f}()
-    dprime = ThreadSafeDict{Point3f, Point3f}()
+    points = Point3f[]
+    pointindices = Dict{Point3f, Int}()
+    pointfaces = Vector{Int}[]
+    pointedges = Vector{Edge}[]
+    edges = Edge[]
+    edgeindices = Dict{Edge, Int}()
+    facepoints = Vector{Point3f}(undef, length(faces))
+    offsets = Vector{Int}(undef, length(faces))
+    newfacecount = 0
 
-    Threads.@threads for face in faces
-        facepoints[face] = mean(face)
-        for (i, p) in enumerate(face)
-            edge = (p == face[end]) ? Edge(p, face[1]) : Edge(p, face[i+1])
-            E[(edge, face)] = newedgepoint(edge, faces)
+    for (i, face) in enumerate(faces)
+        facepoints[i] = mean(face)
+        offsets[i] = newfacecount
+        newfacecount += length(face)
+        for p in face
+            if !haskey(pointindices, p)
+                pointindices[p] = length(points) + 1
+                push!(points, p)
+                push!(pointfaces, Int[])
+                push!(pointedges, Edge[])
+            end
+            incident = pointfaces[pointindices[p]]
+            if isempty(incident) || last(incident) != i
+                push!(incident, i)
+            end
+        end
+        for edge in edgesforface(face)
+            if !haskey(edgeindices, edge)
+                edgeindices[edge] = length(edges) + 1
+                push!(edges, edge)
+                push!(pointedges[pointindices[edge.p1]], edge)
+                if edge.p1 != edge.p2
+                    push!(pointedges[pointindices[edge.p2]], edge)
+                end
+            end
         end
     end
 
-    dvec = collect(d)
-    Threads.@threads for p in dvec
-        faceswithp = facesforpoint(p, faces)
-        F = mean([facepoints[face] for face in faceswithp])
-        pe = edgesforpoint(p, faces)
+    edgefaces = Vector{Vector{Int}}(undef, length(edges))
+    for (i, edge) in enumerate(edges)
+        first = pointfaces[pointindices[edge.p1]]
+        second = pointfaces[pointindices[edge.p2]]
+        # Either endpoint can be used to find incident faces; the smaller list saves work.
+        candidates, other = length(first) <= length(second) ? (first, edge.p2) : (second, edge.p1)
+        edgefaces[i] = filter(j -> other in faces[j], candidates)
+    end
+
+    edgepoints = Vector{Point3f}(undef, length(edges))
+    parallelforeach(eachindex(edges)) do i
+        edgepoints[i] = edgepoint(edges[i], facepoints, edgefaces[i])
+    end
+
+    vertexpoints = Vector{Point3f}(undef, length(points))
+    parallelforeach(eachindex(points)) do i
+        p = points[i]
+        F = mean([facepoints[j] for j in pointfaces[i]])
+        pe = pointedges[i]
         R = mean(map(edgemidpoint, pe))
         n = length(pe)
-        dprime[p] = (F + 2 * R + p * (n - 3)) / n
+        vertexpoints[i] = (F + 2 * R + p * (n - 3)) / n
     end
 
-    tasks = map(faces) do face
-        Threads.@spawn begin
-            tasknewfaces = Face[]
-            vertex = facepoints[face]
-            for point in face
-                adjacent = adjacentedges(point, face)
-                fp1 = E[(adjacent[1], face)]
-                fp2 = E[(adjacent[2], face)]
-                push!(tasknewfaces, [fp1, dprime[point], fp2, vertex])
+    newfaces = Vector{Face}(undef, newfacecount)
+    parallelforeach(eachindex(faces)) do i
+        face = faces[i]
+        for (j, point) in enumerate(face)
+            prev = face[mod1(j - 1, length(face))]
+            next = face[mod1(j + 1, length(face))]
+            if next < prev
+                prev, next = next, prev
             end
-            tasknewfaces
+            fp1 = edgepoints[edgeindices[Edge(point, prev)]]
+            fp2 = edgepoints[edgeindices[Edge(point, next)]]
+            newfaces[offsets[i] + j] = [fp1, vertexpoints[pointindices[point]], fp2, facepoints[i]]
         end
-    end
-    newfaces = Face[]
-    for task in tasks
-        append!(newfaces, fetch(task))
     end
 
     return newfaces
