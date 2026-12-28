@@ -2,153 +2,93 @@
 
 [![Build Status](https://github.com/wherrera10/CatmullClark.jl/workflows/CI/badge.svg)](https://github.com/wherrera10/CatmullClark.jl/actions)
 
-<img src="https://github.com/wherrera10/CatmullClark.jl/blob/master/docs/src/donut.png">
+![Subdivided donut mesh](docs/src/donut.png)
 
- Julia graphics package for 3D surface smoothing using the Catmull-Clark subdivision algorithm.
-
-## Functions
-
-    Face = Vector{Point3f}
-
-`Point3f` is a 3-tuple of 32-bit floats for 3-dimensional space, and all `Point`s are 3D. 
-A `Face` is defined by the points that are its vertices, in order.
-<br /><br /><br />
-
-    struct Edge
-        p1::Point3f
-        p2::Point3f
-        Edge(a, b) = new(min(a, b), max(a, b))
-    end
-
-An `Edge` is a line segment where the two `Point`s are sorted.
-<br /><br /><br />
-
-    const colors = [:red, :green, :blue, :gold]
-    const iterconfig = [0, length(colors), Scene()]
-
-<br /><br /><br />
-
-
-    catmullclarkstep(faces)
-
-Perform a single step of Catmull-Clark subdivision of a surface. See Wikipedia or page 53
-of http://graphics.stanford.edu/courses/cs468-10-fall/LectureSlides/10_Subdivision.pdf
-The `faces` argument is a `Vector{Face}` of all the faces of the 3D object's surface.
-Returns: a set of the new faces, usually a 4 times larger vector of smaller faces.
-<br /><br /><br />
-
-    catmullclark(faces, iters, callback=(x)->0)
-Perform a multistep Catmull-Clark subdivision of a surface.
-Does `iters` iterations (steps). Will call a callback function
-with the results of each iteration (step) if one is provided.
-Returns: the faces of the final result.
-<br /><br /><br />
-
-    drawfaces(faces, colr)
-Draw a set of `Faces` using color `colr` and `Makie`.
-Place this in a new `Scene` (a new output window).
-<br /><br /><br />
-
-    drawfaces!(faces, colr)
-Draw a set of `Faces` using color `colr` and `Makie`.
-Add the drawing to the existing scene.
-<br /><br /><br />
-
-
-    setscene(scene)
-
-Set the `Scene` for display using `Makie`.
-<br /><br /><br />
-
-
-    displaycallback(faces)
-Display a set of `Faces` using `Makie`. This can be used as a
-callback to show the steps of the `catmullclark` function. See
-exsmple/demo.jl in this package for an example of usage.
-<br /><br /><br />
-
-## Example
-
-    using GLMakie, CatmullClark
-    
-    const inputpoints = [
-        [-1.0, -1.0, -1.0],
-        [-1.0, -1.0, 1.0],
-        [-1.0, 1.0, -1.0],
-        [-1.0, 1.0, 1.0],
-        [1.0, -1.0, -1.0],
-        [1.0, -1.0, 1.0],
-        [1.0, 1.0, -1.0],
-        [1.0, 1.0, 1.0]]
-    
-    const inputfaces = [
-        [0, 4, 5, 1],
-        [4, 6, 7, 5],
-        [6, 2, 3, 7],
-        [2, 0, 1, 3],
-        [1, 5, 7, 3],
-        [0, 2, 6, 4]]
-    
-    const donutpoints = [
-        [-2.0, -0.5, -2.0], [-2.0, -0.5, 2.0], [2.0, -0.5, -2.0], [2.0, -0.5, 2.0],
-        [-1.0, -0.5, -1.0], [-1.0, -0.5, 1.0], [1.0, -0.5, -1.0], [1.0, -0.5, 1.0],
-        [-2.0, 0.5, -2.0], [-2.0, 0.5, 2.0], [2.0,  0.5, -2.0], [2.0, 0.5, 2.0],
-        [-1.0, 0.5, -1.0], [-1.0, 0.5, 1.0], [1.0, 0.5, -1.0], [1.0, 0.5, 1.0]]
-    
-    const donutfaceindices = [
-        [4, 5, 1, 0], [3, 1, 5, 7], [0, 2, 6, 4], [2, 3, 7, 6],
-        [8,  9, 13, 12], [15, 13, 9, 11], [12, 14, 10, 8], [14, 15, 11, 10],
-        [0, 1, 9, 8], [1, 3, 11, 9], [2, 0, 8, 10], [3, 2, 10, 11],
-        [12, 13, 5, 4], [13, 15, 7, 5], [14, 12, 4, 6], [15, 14, 6, 7]]
-    
-    const tetrapoints = [[1.0, 1.0, 1.0], [1.0, -1.0, -1.0], [-1, 1, -1], [-1, -1, 1]]
-    
-    const tetrafaceindices = [[1, 2, 3], [1, 3, 4], [2, 3, 4], [1, 2, 4]]
-    
-    const faces = [map(x -> Point3f(inputpoints[x]), p .+ 1) for p in inputfaces]
-    const donutfaces = [map(x -> Point3f(donutpoints[x]), p .+ 1) for p in donutfaceindices]
-    const tetrafaces = [map(x -> Point3f(tetrapoints[x]), p) for p in tetrafaceindices]
-    
-    # cube, rounds toward a sphere
-    scene = drawfaces(faces, :black)
-    display(scene)
-    setscene(scene)
-    sleep(1)
-    catmullclark(faces, 4, CatmullClark.displaycallback)
-    
-    # tetrahedron
-    scene2 = drawfaces(tetrafaces, :black)
-    display(scene2)
-    setscene(scene2)
-    sleep(2)
-    catmullclark(tetrafaces, 3, CatmullClark.displaycallback)
-    
-    # torus
-    scene3 = drawfaces(donutfaces, :black)
-    display(scene3)
-    setscene(scene3)
-    sleep(1)
-    catmullclark(donutfaces, 3, CatmullClark.displaycallback)
-    
-    # if a face missing in cube, makes cuplike shape
-    sleep(3)
-    scene4 = drawfaces(faces[2:end], :black)
-    display(scene4)
-    setscene(scene4)
-    sleep(2)
-    catmullclark(faces[2:end], 3, CatmullClark.displaycallback)
-    
-    println("Press Enter to continue", readline())
-
-<br /><br /><br />
-
+CatmullClark.jl smooths 3D polygon meshes using Catmull-Clark subdivision. It uses
+KernelAbstractions for computation and GLMakie for optional visualization.
 
 ## Installation
 
-The package requires GLMakie and GeometryBasics. Other plotting and geometry modules could work with the code, but might require creating a dev repository and changing the import lines to the desired backend.
+```julia
+using Pkg
+Pkg.add(url="https://github.com/wherrera10/CatmullClark.jl")
+```
 
-You may install the package from Github in the usual way, or to install the current master copy:
+The package requires Julia 1.10 or newer. It installs `GeometryBasics`, `GLMakie`,
+and `KernelAbstractions`. A GPU package is optional; CPU computation works without one.
 
-    using Pkg
-    Pkg.add("http://github.com/wherrera10/CatmullClark.jl")
-    
+## Meshes and subdivision
+
+`Point3f` is exported and represents a 3D point with `Float32` coordinates. A face is
+a `Vector{Point3f}` whose vertices are listed in order; the last vertex connects back
+to the first. The input and output are `Vector{Vector{Point3f}}`. Each face must have
+at least three distinct, finite vertices, and an edge may belong to at most two faces.
+Invalid input raises an `ArgumentError` when subdividing.
+
+```julia
+catmullclarkstep(faces; backend = bestbackend())
+catmullclark(faces, iters, callback = nothing; backend = bestbackend())
+```
+
+`catmullclarkstep` performs one iteration. `catmullclark` performs `iters` iterations
+and returns the final faces. If a callback is provided, it receives the faces after
+each iteration; its return value is ignored. Zero or negative iterations return the
+original input unchanged. Each iteration produces one quadrilateral for every original
+corner, so quad meshes produce four times as many faces, while triangle meshes produce
+three times as many.
+
+The default `bestbackend()` selects a usable GPU if its package is available in the
+active Julia environment: Metal on Apple platforms, or CUDA then AMDGPU on other
+platforms. It falls back to the CPU backend when no usable GPU is found. To force CPU
+computation, import `CPU` from KernelAbstractions:
+
+```julia
+using CatmullClark, KernelAbstractions
+
+result = catmullclarkstep(faces; backend = CPU())
+```
+
+The CPU backend and threaded connectivity construction can benefit from starting
+Julia with `julia --threads=auto`; `Threads.nthreads()` reports the number of Julia
+threads available.
+
+## Visualization
+
+```julia
+drawfaces(faces, color)   # Creates a figure and returns its Makie scene
+drawfaces!(faces, color)  # Plots into Makie's current scene
+setscene(scene)           # Selects the scene for displaycallback
+getscene()                # Returns the scene selected for displaycallback
+displaycallback(faces)    # Plots into the selected scene and cycles colors
+```
+
+`drawfaces` returns a scene; use `display(scene)` to display it. `drawfaces!` uses
+Makie's current scene, while `displaycallback` uses the scene selected with
+`setscene`. The callback does not pause between iterations; add `sleep` to your own
+callback if desired.
+
+## Example
+
+```julia
+using GLMakie, CatmullClark
+
+points = [
+    Point3f(-1, -1, -1), Point3f(1, -1, -1),
+    Point3f(1, 1, -1), Point3f(-1, 1, -1),
+    Point3f(-1, -1, 1), Point3f(1, -1, 1),
+    Point3f(1, 1, 1), Point3f(-1, 1, 1),
+]
+faces = [
+    points[[1, 4, 3, 2]], points[[5, 6, 7, 8]],
+    points[[1, 2, 6, 5]], points[[2, 3, 7, 6]],
+    points[[3, 4, 8, 7]], points[[4, 1, 5, 8]],
+]
+
+scene = drawfaces(faces, :black)
+display(scene)
+setscene(scene)
+result = catmullclark(faces, 3, displaycallback)
+```
+
+See [example/demo.jl](example/demo.jl) for more meshes, including a donut and a
+cube with a missing face.
