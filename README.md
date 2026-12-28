@@ -56,15 +56,15 @@ threads available.
 ## Visualization
 
 ```julia
-drawfaces(faces, color)   # Creates a figure and returns its Makie scene
+drawfaces(faces, color)   # Creates a standalone Makie 3D scene
 drawfaces!(faces, color)  # Plots into Makie's current scene
 setscene(scene)           # Selects the scene for displaycallback
 getscene()                # Returns the scene selected for displaycallback
 displaycallback(faces)    # Plots into the selected scene and cycles colors
 ```
 
-`drawfaces` returns a scene; use `display(scene)` to display it. `drawfaces!` uses
-Makie's current scene, while `displaycallback` uses the scene selected with
+`drawfaces` returns a scene with a 3D camera; use `display(scene)` to display it.
+`drawfaces!` uses Makie's current scene, while `displaycallback` uses the scene selected with
 `setscene`. The callback does not pause between iterations; add `sleep` to your own
 callback if desired.
 
