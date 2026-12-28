@@ -10,24 +10,82 @@ using KernelAbstractions
 
 const Face = Vector{Point3f}
 
-# Indexed mesh. Face f uses corners[offsets[f]:offsets[f+1]-1].
-# Coordinates live on the compute device; connectivity is built on the CPU.
+""" Indexed mesh uses vertices and corners. A Face f uses corners[offsets[f]:offsets[f+1]-1]. """
 struct Mesh{V}
     verts::V
     corners::Vector{Int32}
     offsets::Vector{Int32}
 end
 
+""" Exception type for backend failures. """
+struct BackendFailure <: Exception
+    cause::Exception
+    backtrace::Vector
+end
+
+Base.showerror(io::IO, err::BackendFailure) = showerror(io, err.cause)
+
+""" Call a function on the given backend, catching and wrapping backend-specific errors. """
+function backendcall(backend, f, args...)
+    try
+        return f(args...)
+    catch err
+        if backend isa typeof(CPU()) || !(err isa Exception) || err isa BackendFailure ||
+           err isa InterruptException ||
+           err isa ArgumentError || err isa MethodError || err isa BoundsError ||
+           err isa DimensionMismatch || err isa TypeError || err isa InexactError ||
+           err isa UndefRefError || err isa UndefVarError || err isa DomainError ||
+           err isa DivideError || err isa StackOverflowError || err isa OutOfMemoryError
+            rethrow()
+        end
+        throw(BackendFailure(err, catch_backtrace()))
+    end
+end
+backendcall(f::Function, backend) = backendcall(backend, f)
+
+""" Validate that a face has at least three distinct, finite vertices. """
+function validateface(face, index)
+    length(face) >= 3 ||
+        throw(ArgumentError("face $index must have at least three distinct vertices"))
+    seen = Set{Point3f}()
+    for p ∈ face
+        all(isfinite, p) || throw(ArgumentError("face $index contains a non-finite vertex"))
+        p ∈ seen && throw(ArgumentError("face $index repeats vertex $p"))
+        push!(seen, p)
+    end
+    return nothing
+end
+
+function validateconnectivity(corners, offsets)
+    edges = Dict{UInt64,Int32}()
+    for f ∈ 1:(length(offsets)-1)
+        for c ∈ offsets[f]:(offsets[f+1]-1)
+            p = corners[c]
+            q = corners[c+1 == offsets[f+1] ? offsets[f] : c+1]
+            lo, hi = minmax(p, q)
+            key = (UInt64(lo) << 32) | UInt64(hi)
+            count = get!(edges, key, 0)
+            count < 2 ||
+                throw(ArgumentError("edge between vertices $lo and $hi belongs to more than two faces (face $f)"))
+            edges[key] = count + 1
+        end
+    end
+    return nothing
+end
+
 """ Upload a vector to the given backend and return the device array. """
 function upload(backend, x::Vector{T}) where T
-    y = KernelAbstractions.allocate(backend, T, length(x))
-    KernelAbstractions.copyto!(backend, y, x)
-    return y
+    return backendcall(backend) do
+        y = KernelAbstractions.allocate(backend, T, length(x))
+        KernelAbstractions.copyto!(backend, y, x)
+        y
+    end
 end
 
 """ Construct a Mesh from a list of faces.
     `backend` specifies the compute backend for vertex storage.
     `faces` is a collection of Face objects.
+    Faces must have at least three distinct, finite vertices; an edge may belong to at most two faces.
     Returns a Mesh with vertices uploaded to the backend.
 """
 function Mesh(backend, faces)
@@ -35,7 +93,8 @@ function Mesh(backend, faces)
     verts = Point3f[]
     corners = Int32[]
     offsets = Int32[1]
-    for face ∈ faces
+    for (index, face) ∈ enumerate(faces)
+        validateface(face, index)
         for p ∈ face
             push!(corners, get!(ids, p) do
                 push!(verts, p)
@@ -44,6 +103,7 @@ function Mesh(backend, faces)
         end
         push!(offsets, length(corners) + 1)
     end
+    validateconnectivity(corners, offsets)
     return Mesh(upload(backend, verts), corners, offsets)
 end
 
@@ -139,6 +199,8 @@ function step(m::Mesh)
             Int32(length(a))
         end
         count[e] += 1
+        count[e] <= 2 ||
+            throw(ArgumentError("edge between vertices $(lo) and $(hi) belongs to more than two faces (face $f)"))
         count[e] == 2 && (f2[e] = f)
         celedge[c] = e
         cornerface[c] = f
@@ -150,19 +212,21 @@ function step(m::Mesh)
     ve = group(vcat(a, b), vcat(Int32(1):Int32(ne), Int32(1):Int32(ne)), nv)
 
     # New vertex order is moved vertices, then edge points, then face points.
-    out = KernelAbstractions.allocate(backend, Point3f, nv + ne + nf)
+    out = backendcall(backend, KernelAbstractions.allocate, backend, Point3f, nv + ne + nf)
     newv = view(out, 1:nv)
     ep = view(out, (nv+1):(nv+ne))
     fp = view(out, (nv+ne+1):(nv+ne+nf))
-    F = KernelAbstractions.allocate(backend, Point3f, nv)
+    F = backendcall(backend, KernelAbstractions.allocate, backend, Point3f, nv)
 
-    rowmean!(backend)(fp, m.verts, upload(backend, offsets), upload(backend, corners); ndrange = nf)
-    rowmean!(backend)(F, fp, upload(backend, vf[1]), upload(backend, vf[2]); ndrange = nv)
-    edgepoints!(backend)(ep, m.verts, fp, da, db, upload(backend, f1),
-        upload(backend, f2), upload(backend, count); ndrange = ne)
-    vertexpoints!(backend)(newv, m.verts, F, da, db,
-        upload(backend, ve[1]), upload(backend, ve[2]); ndrange = nv)
-    KernelAbstractions.synchronize(backend)
+    backendcall(backend) do
+        rowmean!(backend)(fp, m.verts, upload(backend, offsets), upload(backend, corners); ndrange = nf)
+        rowmean!(backend)(F, fp, upload(backend, vf[1]), upload(backend, vf[2]); ndrange = nv)
+        edgepoints!(backend)(ep, m.verts, fp, da, db, upload(backend, f1),
+            upload(backend, f2), upload(backend, count); ndrange = ne)
+        vertexpoints!(backend)(newv, m.verts, F, da, db,
+            upload(backend, ve[1]), upload(backend, ve[2]); ndrange = nv)
+        KernelAbstractions.synchronize(backend)
+    end
 
     # One quad per old corner, keeping parent face's winding.
     newcorners = Vector{Int32}(undef, 4nc)
@@ -205,25 +269,25 @@ function bestbackend()
     return CPU()
 end
 
-""" Run `f(mesh)`; if it fails on a GPU, move the mesh to the CPU and run it there. """
+""" Run `f(mesh)`; retry on the CPU only if a GPU backend operation fails. """
 function withfallback(f, mesh)
     try
         return f(mesh)
     catch err
-        (err isa InterruptException || get_backend(mesh.verts) isa typeof(CPU())) && rethrow()
-        @warn "GPU failed; continuing on the CPU" exception = err
+        err isa BackendFailure || rethrow()
+        @warn "GPU failed; continuing on the CPU" exception = (err.cause, err.backtrace)
         verts = upload(CPU(), Array(mesh.verts))
         return f(Mesh(verts, mesh.corners, mesh.offsets))
     end
 end
 
-""" Initialize a mesh with given `backend` and `faces`. Fallback to CPU if no GPU available. """
+""" Initialize a mesh with given `backend` and `faces`. Fallback to CPU if a GPU operation fails. """
 function startmesh(backend, faces)
     try
         return Mesh(backend, faces)
     catch err
-        (err isa InterruptException || backend isa typeof(CPU())) && rethrow()
-        @warn "GPU failed; using the CPU" exception = err
+        err isa BackendFailure || rethrow()
+        @warn "GPU failed; using the CPU" exception = (err.cause, err.backtrace)
         return Mesh(CPU(), faces)
     end
 end
@@ -247,6 +311,7 @@ end
 
 Perform `iters` subdivision steps, on a GPU if one is usable, else on the CPU.
 Pass `backend = CPU()` (or a GPU backend) to choose yourself.
+Faces must have at least three distinct, finite vertices and each edge may belong to at most two faces.
 """
 function catmullclark(faces, iters, callback = nothing; backend = bestbackend())
     iters <= 0 && return faces
@@ -263,7 +328,8 @@ catmullclarkstep(faces; backend = bestbackend()) = catmullclark(faces, 1; backen
 """ Run all faces in one line plot separated by NaN points, as it is faster """
 function wireframe(faces)
     pts = Point3f[]
-    for f ∈ faces
+    for (index, f) ∈ enumerate(faces)
+        validateface(f, index)
         append!(pts, f)
         push!(pts, f[1], Point3f(NaN, NaN, NaN))
     end
@@ -291,13 +357,14 @@ setscene(s) = iterconfig[] = (iterconfig[][1], iterconfig[][2], s)
 """Get the Makie Scene in use for display by the package."""
 getscene() = iterconfig[][3]
 
-"""Display faces; use as a callback to show each step of `catmullclark`."""
+"""Display faces in the scene set by `setscene` without pausing between steps."""
 function displaycallback(faces)
     idx, num_colors, scene = iterconfig[]
-    drawfaces!(faces, democolors[idx%num_colors+1])
+    plot = lines!(scene, wireframe(faces); color = democolors[idx%num_colors+1])
     iterconfig[] = (idx + 1, num_colors, scene)
-    sleep(1)
+    return plot
 end
 
 
 end # module CatmullClark
+
