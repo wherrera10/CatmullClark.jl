@@ -135,6 +135,8 @@ end
     @test length(scene2.plots) == 2
     @test scene2.plots[2] isa GLMakie.LineSegments
     @test length(CatmullClark.wireframe(subdivided)) == 2 * sum(length, subdivided)
+    @test scene2.plots[1][1][] == CatmullClark.wireframe(dfaces)
+    @test scene2.plots[2][1][] == CatmullClark.wireframe(subdivided)
 
     face = dfaces[2]
     @test face[1] == Point3f(2, -0.5, 2)
@@ -157,6 +159,18 @@ end
     @test CatmullClark.wireframe([[a, b, c], [a, c, d]]) ==
         [a, b, b, c, c, a, a, c, c, d, d, a]
     @test isempty(CatmullClark.wireframe(Vector{Point3f}[]))
+
+    scene = drawfaces([[a, b, c], [a, c, d]], :black)
+    @test scene.plots[1] isa GLMakie.LineSegments
+    @test scene.plots[1][1][] == CatmullClark.wireframe([[a, b, c], [a, c, d]])
+    @test length(scene.plots) == 1
+
+    fig = Figure()
+    ax = Axis3(fig[1, 1])
+    plot = drawfaces!([[a, b, c]], :black)
+    @test plot in ax.scene.plots
+    @test plot isa GLMakie.LineSegments
+    @test plot[1][] == CatmullClark.wireframe([[a, b, c]])
 end
 
 @testset "mesh validation                 " begin
