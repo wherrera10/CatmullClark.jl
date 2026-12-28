@@ -88,5 +88,114 @@ setscene(scene)
 result = catmullclark(faces, 3, displaycallback)
 ```
 
-See [Examples](examples.md) and the [Function reference](reference.md) for more
-information.
+
+## Notes
+
+### How many iterations do I need?
+
+    Generally, two iterations is enough to provide a nicely rounded figure
+    if starting from one with sharp corners. If a high resolution smoothing
+    is desired, up to 5 or more iterations may be likely required. More
+    iterations will take longer rendering times before the output is ready.
+
+    A caveat: large numbers of iterations may take exponential time for completion.
+
+
+### Do I have a choice of display method other than Makie?
+
+    We think the best choice for OpenGL 3D graphing in Julia is currently Makie.
+
+    Other methods can certainly be used, as long as the method can use the output
+    from catmullclarkstep, which is a vector of faces, which are vectors of 3D
+    point values defined as type Point{3, Float32}:
+
+    julia> using GeometryTypes
+
+    julia> a = [Point3f0(1, 2, 3), Point3f0(4, 5, 6)]
+    2-element Array{Point{3,Float32},1}:
+     [1.0, 2.0, 3.0]
+     [4.0, 5.0, 6.0]
+
+     The output of catmullclark can thus be used as a Vector{Vector{Vector{Float32}}},
+     where the innermost vectors are always 3 floating point values.
+
+
+
+
+## Another Example
+
+See the demo.jl file in the /examples subdirectory, listed here:
+
+    using Makie, CatmullClark
+
+    const inputpoints = [
+        [-1.0, -1.0, -1.0],
+        [-1.0, -1.0, 1.0],
+        [-1.0, 1.0, -1.0],
+        [-1.0, 1.0, 1.0],
+        [1.0, -1.0, -1.0],
+        [1.0, -1.0, 1.0],
+        [1.0, 1.0, -1.0],
+        [1.0, 1.0, 1.0]
+    ]
+
+    const inputfaces = [
+        [0, 4, 5, 1],
+        [4, 6, 7, 5],
+        [6, 2, 3, 7],
+        [2, 0, 1, 3],
+        [1, 5, 7, 3],
+        [0, 2, 6, 4]
+    ]
+
+    const donutpoints = [
+        [-2.0, -0.5, -2.0], [-2.0, -0.5, 2.0], [2.0, -0.5, -2.0], [2.0, -0.5, 2.0],
+        [-1.0, -0.5, -1.0], [-1.0, -0.5, 1.0], [1.0, -0.5, -1.0], [1.0, -0.5, 1.0],
+        [-2.0, 0.5, -2.0], [-2.0, 0.5, 2.0], [2.0,  0.5, -2.0], [2.0, 0.5, 2.0],
+        [-1.0, 0.5, -1.0], [-1.0, 0.5, 1.0], [1.0, 0.5, -1.0], [1.0, 0.5, 1.0]]
+
+    donutfaceindices = [
+        [4, 5, 1, 0], [3, 1, 5, 7], [0, 2, 6, 4], [2, 3, 7, 6],
+        [8,  9, 13, 12], [15, 13, 9, 11], [12, 14, 10, 8], [14, 15, 11, 10],
+        [0, 1, 9, 8], [1, 3, 11, 9], [2, 0, 8, 10], [3, 2, 10, 11],
+        [12, 13, 5, 4], [13, 15, 7, 5], [14, 12, 4, 6], [15, 14, 6, 7]]
+
+    const faces = [map(x -> Point3f0(inputpoints[x]), p .+ 1) for p in inputfaces]
+    const donutfaces = [map(x -> Point3f0(donutpoints[x]), p .+ 1) for p in donutfaceindices]
+
+    # cube, rounds toward a shpere
+    scene = drawfaces(faces, :black)
+    display(scene)
+    setscene(scene)
+    sleep(1)
+    catmullclark(faces, 3, CatmullClark.displaycallback)
+
+    # torus
+    scene2 = drawfaces(donutfaces, :black)
+    display(scene2)
+    setscene(scene2)
+    sleep(1)
+    catmullclark(donutfaces, 3, CatmullClark.displaycallback)
+
+    # if a face missing in cube, we get a cuplike shape, flat at missing face.
+    sleep(3)
+    scene3 = drawfaces(faces[2:end], :black)
+    display(scene3)
+    setscene(scene3)
+    sleep(2)
+    catmullclark(faces[2:end], 3, CatmullClark.displaycallback)
+
+
+    println("Press Enter to continue", readline())
+
+
+
+
+## Functions Reference
+
+```@autodocs
+Modules = [CatmullClark]
+Public = true
+Private = true
+```
+
