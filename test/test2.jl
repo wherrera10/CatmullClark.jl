@@ -17,27 +17,24 @@
     # Create a scene and display the faces
     scene2 = drawfaces(donutfaces, :black)
     setscene(scene2)
-    getscene()
+    @test getscene() === scene2
     sleep(1)
 
     # Perform a single subdivision step with the display callback
-    catmullclark(donutfaces, 1, CatmullClark.displaycallback)
+    subdivided = catmullclark(donutfaces, 1, CatmullClark.displaycallback)
+    @test length(subdivided) == 64
 
     face = donutfaces[2]
+    @test face[1] == Point3f(2, -0.5, 2)
+    @test face[2] == Point3f(-2, -0.5, 2)
 
-    # Test newedgepoint
-    # NB: the newedgepoint function requires a valid Edge and its faces array
-    @test CatmullClark.newedgepoint(CatmullClark.Edge(Point3f(100, 100, 100), Point3f(1, 1, 1)), donutfaces) == Point3f(50.5, 50.5, 50.5)
-
-    # Test nexttohole
-    edge = CatmullClark.Edge(face[1], face[2])
-    @test !CatmullClark.nexttohole(edge, donutfaces)
-
-    # Test adjacentpoints with a point not in the face
-    @test_throws ErrorException CatmullClark.adjacentpoints(Point3f(100, 100, 100), donutfaces[1])
-
-    # Test edgesforface and edgemidpoint
-    f = CatmullClark.edgesforface(face)[1]
-    @test f.p1[3] == 2.0
-    @test CatmullClark.edgemidpoint(f)[1] == 0.0
+    # The shared edge uses both face centers; in an isolated face it uses only one.
+    shared_edge_point = Point3f(0, -3 / 8, 15 / 8)
+    @test count(quad -> shared_edge_point in quad, subdivided) == 4
+    isolated = catmullclarkstep([face])
+    boundary_edge_point = Point3f(0, -0.5, 11 / 6)
+    @test isolated[1][3] == boundary_edge_point
+    @test isolated[2][1] == boundary_edge_point
+    @test count(quad -> boundary_edge_point in quad, isolated) == 2
+    @test count(quad -> Point3f(0, -0.5, 1.5) in quad, isolated) == 4
 end
