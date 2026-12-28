@@ -123,11 +123,18 @@ end
     scene2 = drawfaces(dfaces, :black)
     setscene(scene2)
     @test getscene() === scene2
+    @test scene2.parent === nothing
+    @test scene2.camera_controls isa GLMakie.Makie.Camera3D
+    @test length(scene2.plots) == 1
+    @test scene2.plots[1] isa GLMakie.LineSegments
     sleep(1)
 
     # Perform a single subdivision step with the display callback
     subdivided = catmullclark(dfaces, 1, CatmullClark.displaycallback)
     @test length(subdivided) == 64
+    @test length(scene2.plots) == 2
+    @test scene2.plots[2] isa GLMakie.LineSegments
+    @test length(CatmullClark.wireframe(subdivided)) == 2 * sum(length, subdivided)
 
     face = dfaces[2]
     @test face[1] == Point3f(2, -0.5, 2)
@@ -142,6 +149,14 @@ end
     @test isolated[2][1] == boundary_edge_point
     @test count(quad -> boundary_edge_point in quad, isolated) == 2
     @test count(quad -> Point3f(0, -0.5, 1.5) in quad, isolated) == 4
+end
+
+@testset "wireframe edges                 " begin
+    a, b, c, d = [Point3f(p...) for p in
+        ((0, 0, 0), (1, 0, 0), (1, 1, 0), (0, 1, 0))]
+    @test CatmullClark.wireframe([[a, b, c], [a, c, d]]) ==
+        [a, b, b, c, c, a, a, c, c, d, d, a]
+    @test isempty(CatmullClark.wireframe(Vector{Point3f}[]))
 end
 
 @testset "mesh validation                 " begin
