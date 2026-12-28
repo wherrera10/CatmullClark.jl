@@ -325,26 +325,27 @@ One Catmull-Clark subdivision step. Returns the new faces.
 """
 catmullclarkstep(faces; backend = bestbackend()) = catmullclark(faces, 1; backend)
 
-""" Run all faces in one line plot separated by NaN points, as it is faster """
+""" Return endpoint pairs for every face edge, including the closing edge. """
 function wireframe(faces)
     pts = Point3f[]
     for (index, f) ∈ enumerate(faces)
         validateface(f, index)
-        append!(pts, f)
-        push!(pts, f[1], Point3f(NaN, NaN, NaN))
+        for i ∈ eachindex(f)
+            push!(pts, f[i], f[i == lastindex(f) ? firstindex(f) : i + 1])
+        end
     end
     return pts
 end
 
 """Add a wireframe of `faces` in color `colr` to the current scene."""
-drawfaces!(faces, colr) = lines!(wireframe(faces); color = colr)
+drawfaces!(faces, colr) = linesegments!(wireframe(faces); color = colr)
 
-"""Draw a wireframe of `faces` in a new figure and return its scene."""
+"""Draw a wireframe of `faces` in a new standalone 3D scene."""
 function drawfaces(faces, colr)
-    fig = Figure()
-    ax = Axis3(fig[1, 1])
-    lines!(ax, wireframe(faces); color = colr)
-    return ax.scene
+    scene = Scene()
+    linesegments!(scene, wireframe(faces); color = colr)
+    cam3d!(scene)
+    return scene
 end
 
 # Demo parameters for display callback
@@ -360,11 +361,10 @@ getscene() = iterconfig[][3]
 """Display faces in the scene set by `setscene` without pausing between steps."""
 function displaycallback(faces)
     idx, num_colors, scene = iterconfig[]
-    plot = lines!(scene, wireframe(faces); color = democolors[idx%num_colors+1])
+    plot = linesegments!(scene, wireframe(faces); color = democolors[idx%num_colors+1])
     iterconfig[] = (idx + 1, num_colors, scene)
     return plot
 end
 
 
 end # module CatmullClark
-
