@@ -204,7 +204,7 @@ end
     end
 end
 
-@testset "display callback scene            " begin
+@testset "display callback scene          " begin
     previous = getscene()
     previous_config = CatmullClark.iterconfig[]
     try
