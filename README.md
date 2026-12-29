@@ -16,8 +16,8 @@ Pkg.add(url="https://github.com/wherrera10/CatmullClark.jl")
 ```
 
 The package requires Julia 1.10 or newer. It installs `GeometryBasics`, `GLMakie`,
-and `KernelAbstractions`. A GPU package is optional,and the module will fall back to
-(multithreaded if available) CPU computation works without one.
+and `KernelAbstractions`. A GPU package is optional. The module will fall back to
+(multithreaded if available) CPU computation if a supported GPU core is not available.
 
 ## Meshes and subdivision
 
