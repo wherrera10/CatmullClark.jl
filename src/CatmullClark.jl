@@ -93,7 +93,7 @@ function Mesh(backend, faces)
     verts = Point3f[]
     corners = Int32[]
     offsets = Int32[1]
-    for (index, face) ∈ enumerate(faces)
+    for (index, face) in enumerate(faces)
         validateface(face, index)
         for p ∈ face
             push!(corners, get!(ids, p) do
@@ -121,13 +121,13 @@ end
 function group(keys, vals, n)
     start = zeros(Int32, n + 1)
     start[1] = 1
-    for k ∈ keys
+    for k in keys
         start[k+1] += 1
     end
     cumsum!(start, start)
     next = copy(start)
     data = Vector{Int32}(undef, length(vals))
-    for (k, v) ∈ zip(keys, vals)
+    for (k, v) in zip(keys, vals)
         data[next[k]] = v
         next[k] += 1
     end
@@ -139,7 +139,7 @@ end
     i = @index(Global)
     @inbounds begin
         s = zero(eltype(out))
-        for k ∈ start[i]:(start[i+1]-1)
+        for k in start[i]:(start[i+1]-1)
             s += src[data[k]]
         end
         out[i] = s / Float32(start[i+1] - start[i])
@@ -163,7 +163,7 @@ end
     i = @index(Global)
     @inbounds begin
         R = zero(eltype(out))
-        for k ∈ start[i]:(start[i+1]-1)
+        for k in start[i]:(start[i+1]-1)
             e = data[k]
             R += (v[a[e]] + v[b[e]]) / 2.0f0
         end
@@ -186,7 +186,7 @@ function step(m::Mesh)
     a, b, f1, f2, count = Int32[], Int32[], Int32[], Int32[], Int32[]
     celedge = Vector{Int32}(undef, nc)    # edge from each corner to the next one
     cornerface = Vector{Int32}(undef, nc)
-    for f ∈ 1:nf, c ∈ offsets[f]:(offsets[f+1]-1)
+    for f in 1:nf, c in offsets[f]:(offsets[f+1]-1)
         p = corners[c]
         q = corners[c+1 == offsets[f+1] ? offsets[f] : c+1]
         lo, hi = minmax(p, q)
@@ -231,7 +231,7 @@ function step(m::Mesh)
     # One quad per old corner, keeping parent face's winding.
     newcorners = Vector{Int32}(undef, 4nc)
     Threads.@threads for f ∈ 1:nf
-        for c ∈ offsets[f]:(offsets[f+1]-1)
+        for c in offsets[f]:(offsets[f+1]-1)
             prev             = c == offsets[f] ? offsets[f+1]-1 : c-1
             newcorners[4c-3] = nv + celedge[prev]
             newcorners[4c-2] = corners[c]
@@ -262,7 +262,7 @@ end
 function bestbackend()
     candidates = Sys.isapple() ? [("Metal", :MetalBackend)] :
                  [("CUDA", :CUDABackend), ("AMDGPU", :ROCBackend)]
-    for (package, constructor) ∈ candidates
+    for (package, constructor) in candidates
         backend = trygpu(package, constructor)
         backend === nothing || return backend
     end
@@ -296,7 +296,7 @@ end
 function subdivide(faces, iters, callback, backend)
     mesh = startmesh(backend, faces)
     result = faces
-    for i ∈ 1:iters
+    for i in 1:iters
         mesh = withfallback(step, mesh)
         if callback !== nothing
             result = tofaces(mesh)
@@ -328,9 +328,9 @@ catmullclarkstep(faces; backend = bestbackend()) = catmullclark(faces, 1; backen
 """ Return endpoint pairs for every face edge, including the closing edge. """
 function wireframe(faces)
     pts = Point3f[]
-    for (index, f) ∈ enumerate(faces)
+    for (index, f) in enumerate(faces)
         validateface(f, index)
-        for i ∈ eachindex(f)
+        for i in eachindex(f)
             push!(pts, f[i], f[i == lastindex(f) ? firstindex(f) : i + 1])
         end
     end
